@@ -28,28 +28,85 @@ import {
    Secondary Petrol: #0284c7 | Soft Slate: #f8fafc | Border: #e2e8f0
    ========================================================================== */
 
-const SECTOR_CONFIG = {
-  'Residential': { color: '#e11d48', label: 'Residential & Housing' },
-  'School or childcare': { color: '#d97706', label: 'Schools, Uni & Childcare' },
-  'Healthcare': { color: '#dc2626', label: 'Healthcare & Hospitals' },
-  'Commercial': { color: '#0284c7', label: 'Commercial & Urban Economy' },
-  'Roads/Highways/Transport': { color: '#7c3aed', label: 'Roads, Transport & Bridges' },
-  'Administrative': { color: '#059669', label: 'Administrative & Municipal' },
-  'Cultural': { color: '#0d9488', label: 'Cultural & Heritage' },
-  'Industrial': { color: '#4f46e5', label: 'Industrial & Energy' },
-  'Food/Food Infrastructure': { color: '#65a30d', label: 'Food & Agriculture Infra' },
-  'Religious': { color: '#ca8a04', label: 'Religious & Community' },
-  'Humanitarian': { color: '#0891b2', label: 'Humanitarian Facilities' },
-  'Unclassified Civilian': { color: '#64748b', label: 'Other Civilian Infrastructure' }
+/* Sector colours (design/demet): 12 sectors grouped into 6 colour groups.
+   No reds or oranges here — those are reserved for UNOSAT damage severity. */
+const SECTOR_GROUPS = {
+  housing: { label: 'Housing', color: '#1f78b4' },
+  social: { label: 'Education, health & aid', color: '#33a02c' },
+  economy: { label: 'Economy & industry', color: '#6a3d9a' },
+  transport: { label: 'Transport', color: '#a6761d' },
+  community: { label: 'Community, culture & admin', color: '#e78ac3' },
+  other: { label: 'Other / unclassified', color: '#9ca3af' }
 };
 
-const UNOSAT_GRADES = {
-  'Destroyed': { color: '#ef4444', count: 45, label: 'Destroyed', desc: 'Structure flattened / total collapse' },
-  'Severe Damage': { color: '#f97316', count: 149, label: 'Severe Damage', desc: 'Major wall collapse / roof failure' },
-  'Moderate Damage': { color: '#eab308', count: 236, label: 'Moderate Damage', desc: 'Impact craters / facade blast damage' },
-  'Possible Damage': { color: '#94a3b8', count: 59, label: 'Possible Damage', desc: 'Surrounding structural debris' },
-  'Impact Crater / Field': { color: '#a855f7', count: 29, label: 'Impact Crater', desc: 'Direct munition impact crater' }
+const SECTOR_CONFIG = {
+  'Residential': { group: 'housing', label: 'Residential & Housing' },
+  'School or childcare': { group: 'social', label: 'Schools, Uni & Childcare' },
+  'Healthcare': { group: 'social', label: 'Healthcare & Hospitals' },
+  'Humanitarian': { group: 'social', label: 'Humanitarian Facilities' },
+  'Commercial': { group: 'economy', label: 'Commercial & Urban Economy' },
+  'Industrial': { group: 'economy', label: 'Industrial & Energy' },
+  'Food/Food Infrastructure': { group: 'economy', label: 'Food & Agriculture Infra' },
+  'Roads/Highways/Transport': { group: 'transport', label: 'Roads, Transport & Bridges' },
+  'Administrative': { group: 'community', label: 'Administrative & Municipal' },
+  'Cultural': { group: 'community', label: 'Cultural & Heritage' },
+  'Religious': { group: 'community', label: 'Religious & Community' },
+  'Unclassified Civilian': { group: 'other', label: 'Other Civilian Infrastructure' },
+  'Undefined': { group: 'other', label: 'Sector not recorded' }
 };
+for (const cfg of Object.values(SECTOR_CONFIG)) cfg.color = SECTOR_GROUPS[cfg.group].color;
+const sectorCfg = (sec) => SECTOR_CONFIG[sec] || SECTOR_CONFIG['Unclassified Civilian'];
+
+/* District shading (design/demet): a single neutral blue scale for the number of
+   DOCUMENTED records. It is not a priority ranking: counts depend on where sources
+   collected data (e.g. UNOSAT only assessed parts of the city). */
+const DOC_LEVELS = [
+  { min: 120, label: 'Very high', color: '#08519c' },
+  { min: 55, label: 'High', color: '#3182bd' },
+  { min: 25, label: 'Moderate', color: '#6baed6' },
+  { min: 0, label: 'Low', color: '#bdd7e7' }
+];
+const docLevel = (total) => DOC_LEVELS.find((l) => (total || 0) >= l.min);
+
+/* Data age (design/demet): every record shows how old its observation is. */
+const TODAY = new Date();
+function ageInfo(dateStr) {
+  if (!dateStr) return null;
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return null;
+  const years = (TODAY - d) / (365.25 * 24 * 3600 * 1000);
+  const text = years < 1 ? `${Math.max(1, Math.round(years * 12))} months old` : `${years.toFixed(1)} years old`;
+  return { years, text, stale: years > 2 };
+}
+const fmtDate = (dateStr) => {
+  const d = new Date(dateStr);
+  return Number.isNaN(d.getTime())
+    ? dateStr
+    : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+};
+
+/* Single source of truth for UNOSAT damage colours (design/demet).
+   Map, legend, tooltip and inspector all read from here, so they can never drift apart.
+   Building grades use one ordered red→orange→sand ramp (darker = worse);
+   craters and "other" are not building grades, so they get separate, muted hues. */
+const UNOSAT_GRADES = {
+  'Destroyed': { color: '#b2182b', label: 'Destroyed', desc: 'Structure flattened / total collapse' },
+  'Severe Damage': { color: '#e6550d', label: 'Severe Damage', desc: 'Major wall collapse / roof failure' },
+  'Moderate Damage': { color: '#fdae6b', label: 'Moderate Damage', desc: 'Partial facade / roof puncture or blast damage' },
+  'Possible Damage': { color: '#fdd0a2', label: 'Possible Damage', desc: 'Possible structural / surrounding impact' },
+  'Impact Crater / Field': { color: '#4b5563', label: 'Impact Crater', desc: 'Direct munition impact crater (not a building)' },
+  'Other Structural Damage': { color: '#bab0ac', label: 'Other Damage', desc: 'Other assessed damage site' }
+};
+const UNOSAT_FALLBACK_COLOR = '#94a3b8';
+
+// Pick dark or white text so labels stay readable on light colours (e.g. Possible Damage)
+function textColorOn(hex) {
+  const h = (hex || '').replace('#', '');
+  if (h.length !== 6) return '#ffffff';
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return lum > 0.6 ? '#1f2937' : '#ffffff';
+}
 
 const BASEMAPS = {
   satellite: {
@@ -129,21 +186,12 @@ const CAMERA_PRESETS = {
   }
 };
 
+// Map colour expression built from SECTOR_CONFIG, so map and sidebar always match
 const COLOR_MATCH_EXPR = [
   'match',
   ['get', 'primary_sector'],
-  'Residential', '#e11d48',
-  'School or childcare', '#d97706',
-  'Healthcare', '#dc2626',
-  'Commercial', '#0284c7',
-  'Roads/Highways/Transport', '#7c3aed',
-  'Administrative', '#059669',
-  'Cultural', '#0d9488',
-  'Industrial', '#4f46e5',
-  'Food/Food Infrastructure', '#65a30d',
-  'Religious', '#ca8a04',
-  'Humanitarian', '#0891b2',
-  '#0284c7'
+  ...Object.entries(SECTOR_CONFIG).flatMap(([sec, cfg]) => [sec, cfg.color]),
+  SECTOR_GROUPS.other.color
 ];
 
 function createInitialStyle() {
@@ -212,10 +260,11 @@ function createInitialStyle() {
 
   const layers = [
     // 1. Basemap Raster Layers (Satellite Hybrid Default)
-    { id: 'layer-satellite', type: 'raster', source: 'bm-satellite', layout: { visibility: 'visible' } },
+    // design/demet: light basemap by default so the data reads clearly; satellite stays one click away
+    { id: 'layer-satellite', type: 'raster', source: 'bm-satellite', layout: { visibility: 'none' } },
     { id: 'layer-voyager', type: 'raster', source: 'bm-voyager', layout: { visibility: 'none' } },
     { id: 'layer-osm', type: 'raster', source: 'bm-osm', layout: { visibility: 'none' } },
-    { id: 'layer-positron', type: 'raster', source: 'bm-positron', layout: { visibility: 'none' } },
+    { id: 'layer-positron', type: 'raster', source: 'bm-positron', layout: { visibility: 'visible' } },
     { id: 'layer-topo', type: 'raster', source: 'bm-topo', layout: { visibility: 'none' } },
 
     // 2. ADMINISTRATIVE BOUNDARIES (Ukraine National Border, Kharkiv Oblast, City Municipality, and 9 Urban Districts)
@@ -285,7 +334,15 @@ function createInitialStyle() {
       type: 'fill',
       source: 'urban-districts',
       paint: {
-        'fill-color': ['get', 'fill_color'],
+        // Neutral blue scale for documented records (see DOC_LEVELS), not a traffic-light priority
+        'fill-color': [
+          'step',
+          ['get', 'total_burden'],
+          DOC_LEVELS[3].color,
+          DOC_LEVELS[2].min, DOC_LEVELS[2].color,
+          DOC_LEVELS[1].min, DOC_LEVELS[1].color,
+          DOC_LEVELS[0].min, DOC_LEVELS[0].color
+        ],
         'fill-opacity': [
           'case',
           ['boolean', ['feature-state', 'hover'], false],
@@ -350,7 +407,7 @@ function createInitialStyle() {
     },
 
     // Satellite Hybrid Labels (Placed above district polygons so street/district names remain sharp)
-    { id: 'layer-satellite-labels', type: 'raster', source: 'bm-satellite-labels', layout: { visibility: 'visible' } },
+    { id: 'layer-satellite-labels', type: 'raster', source: 'bm-satellite-labels', layout: { visibility: 'none' } },
 
     // 3. Heatmap Layer (Calibrated Kernel so isolated points stay tight inside polygon borders)
     {
@@ -461,8 +518,9 @@ function createInitialStyle() {
       paint: {
         'circle-color': COLOR_MATCH_EXPR,
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 4, 12, 6, 16, 8.5],
-        'circle-stroke-width': 2,
-        'circle-stroke-color': '#ffffff',
+        // design/demet: thin dark outline (white rings vanished on the light basemap)
+        'circle-stroke-width': 1.2,
+        'circle-stroke-color': '#1e293b',
         'circle-opacity': 0.95
       }
     },
@@ -476,8 +534,8 @@ function createInitialStyle() {
       paint: {
         'circle-color': COLOR_MATCH_EXPR,
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 3.5, 10, 5.5, 15, 8],
-        'circle-stroke-width': 1.5,
-        'circle-stroke-color': '#ffffff',
+        'circle-stroke-width': 1.2,
+        'circle-stroke-color': '#1e293b',
         'circle-opacity': 0.9
       }
     },
@@ -542,7 +600,7 @@ export default function App() {
 
   // Map & Filter States
   const [activePreset, setActivePreset] = useState('kharkiv_city');
-  const [basemap, setBasemap] = useState('satellite');
+  const [basemap, setBasemap] = useState('positron');
   const [boundaryMode, setBoundaryMode] = useState('choropleth'); // 'choropleth' | 'outlines' | 'off'
   const [layerVisibility, setLayerVisibility] = useState('both'); // 'both' | 'bellingcat' | 'unosat'
   const [scope, setScope] = useState('kharkiv');
@@ -564,7 +622,16 @@ export default function App() {
     ])
       .then(([ukrData, unosatData, distData]) => {
         setAllFeatures(ukrData.features || []);
-        setUnosatFeatures(unosatData.features || []);
+        // Re-colour every UNOSAT feature from UNOSAT_GRADES so the map matches the legend
+        setUnosatFeatures(
+          (unosatData.features || []).map((f) => ({
+            ...f,
+            properties: {
+              ...f.properties,
+              damage_color: UNOSAT_GRADES[f.properties?.damage_grade]?.color || UNOSAT_FALLBACK_COLOR
+            }
+          }))
+        );
         setDistrictsList(distData.features || []);
         setLoading(false);
       })
@@ -678,6 +745,22 @@ export default function App() {
     };
   }, [unosatFeatures, selectedUnosatGrade, selectedDistrict, scope]);
 
+  // UNOSAT counts per grade, computed from the data (no hard-coded numbers)
+  const unosatCounts = useMemo(() => {
+    const counts = {};
+    for (const f of unosatFeatures) {
+      const g = f.properties?.damage_grade;
+      counts[g] = (counts[g] || 0) + 1;
+    }
+    return counts;
+  }, [unosatFeatures]);
+  const unosatTotal = unosatFeatures.length;
+  const maxDistrictTotal = Math.max(1, ...districtsList.map((f) => f.properties?.total_burden || 0));
+  const cityTotal = useMemo(
+    () => allFeatures.filter((f) => Boolean(f.properties?.in_kharkiv_city || f.properties?.district_id)).length,
+    [allFeatures]
+  );
+
   // Highlight selected district on map
   const setDistrictHighlightOnMap = (districtNum) => {
     const map = mapRef.current;
@@ -781,7 +864,7 @@ export default function App() {
         isDistrict: true,
         title: `${p.name_en} (${p.name_uk})`,
         subtitle: `${p.bellingcat_count} Civilian Incidents • ${p.unosat_count} UNOSAT Damaged Buildings`,
-        color: p.fill_color || '#22c55e'
+        color: docLevel(p.total_burden).color
       });
     });
 
@@ -864,10 +947,12 @@ export default function App() {
             y: e.point.y,
             isUnosat,
             title: isUnosat ? f.properties.damage_grade : f.properties.primary_sector,
-            subtitle: isUnosat ? f.properties.id : `${f.properties.location || 'Ukraine'} (${f.properties.date})`,
+            subtitle: isUnosat
+              ? `Observed ${fmtDate(f.properties.assessment_date)} · ${ageInfo(f.properties.assessment_date)?.text || ''}`
+              : `${f.properties.location || 'Ukraine'} · ${fmtDate(f.properties.date)} · ${ageInfo(f.properties.date)?.text || ''}`,
             color: isUnosat
-              ? (f.properties.damage_color || '#ef4444')
-              : (SECTOR_CONFIG[f.properties.primary_sector]?.color || '#0284c7')
+              ? (f.properties.damage_color || UNOSAT_FALLBACK_COLOR)
+              : sectorCfg(f.properties.primary_sector).color
           });
         }
       });
@@ -1096,11 +1181,11 @@ export default function App() {
               <span className="font-bold text-white text-sm tracking-tight flex items-center shrink-0">
                 geoInnovation:lab<span className="text-[#22c55e] font-black ml-0.5">+</span>
               </span>
-              <span className="hidden sm:inline-block shrink-0 whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#16a34a]/25 text-[#4ade80] border border-[#16a34a]/40 uppercase tracking-wide">
+              <span className="hidden sm:inline-block shrink-0 whitespace-nowrap text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#16a34a]/25 text-[#4ade80] border border-[#16a34a]/40 uppercase tracking-wide">
                 Kharkiv Recovery
               </span>
             </div>
-            <p className="text-[10px] text-slate-300 truncate hidden md:block max-w-[330px]">
+            <p className="text-[11px] text-slate-300 truncate hidden md:block max-w-[330px]">
               Z_GIS University of Salzburg × O.M. Beketov National University of Urban Economy
             </p>
           </div>
@@ -1173,7 +1258,7 @@ export default function App() {
                   : 'text-slate-300 hover:text-white'
               }`}
             >
-              <span className="w-2 h-2 rounded-full bg-[#38bdf8] ring-1 ring-white" />
+              <span className="w-2 h-2 rounded-full bg-slate-200 ring-1 ring-slate-500" />
               <span>Incidents ({stats.total})</span>
             </button>
             <button
@@ -1184,7 +1269,7 @@ export default function App() {
                   : 'text-slate-300 hover:text-white'
               }`}
             >
-              <span className="w-2 h-2 rounded-full bg-rose-500 ring-1 ring-black" />
+              <span className="w-2 h-2 rounded-full bg-slate-200 ring-2 ring-slate-950" />
               <span>UNOSAT ({filteredUnosatGeoJSON.features.length})</span>
             </button>
           </div>
@@ -1202,7 +1287,7 @@ export default function App() {
 
             {basemapOpen && (
               <div className="absolute top-11 right-0 w-52 bg-white border border-slate-200 shadow-2xl rounded-2xl p-2 z-50">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-2 py-1">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-2 py-1">
                   Base Cartography
                 </div>
                 {Object.entries(BASEMAPS).map(([key, bm]) => {
@@ -1221,7 +1306,7 @@ export default function App() {
                         <span className="text-xs font-bold">{bm.name}</span>
                         {active && <Check className="w-3.5 h-3.5 text-[#22c55e]" />}
                       </div>
-                      <span className={`text-[10px] ${active ? 'text-slate-300' : 'text-slate-400'}`}>
+                      <span className={`text-[11px] ${active ? 'text-slate-300' : 'text-slate-400'}`}>
                         {bm.subtitle}
                       </span>
                     </button>
@@ -1265,15 +1350,15 @@ export default function App() {
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                       Civilian Incidents
                     </span>
-                    <span className="w-2 h-2 rounded-full bg-[#0284c7]" />
+                    <span className="w-2 h-2 rounded-full bg-slate-200 ring-1 ring-slate-500" />
                   </div>
                   <div className="text-lg font-black text-[#00364e] mt-0.5">
                     {loading ? '...' : stats.total.toLocaleString()}
                   </div>
-                  <div className="text-[10px] text-slate-500 truncate">
+                  <div className="text-[11px] text-slate-500 truncate">
                     {selectedDistrict
                       ? `In ${selectedDistrict.short_name} Boundary`
                       : scope === 'kharkiv_city'
@@ -1296,15 +1381,15 @@ export default function App() {
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-rose-700">
                       UNOSAT Buildings
                     </span>
-                    <span className="w-2 h-2 rounded-full bg-rose-500 ring-1 ring-black" />
+                    <span className="w-2 h-2 rounded-full bg-slate-200 ring-2 ring-slate-950" />
                   </div>
                   <div className="text-lg font-black text-rose-700 mt-0.5">
                     {filteredUnosatGeoJSON.features.length}
                   </div>
-                  <div className="text-[10px] text-slate-500 truncate">
+                  <div className="text-[11px] text-slate-500 truncate">
                     {selectedDistrict ? `In ${selectedDistrict.short_name} Boundary` : 'VHR Satellite Assessed'}
                   </div>
                 </button>
@@ -1351,7 +1436,7 @@ export default function App() {
 
               <div className="grid grid-cols-2 gap-1.5">
                 <div>
-                  <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
+                  <label className="block text-[10.5px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
                     Polygon Boundary Clip
                   </label>
                   <select
@@ -1363,13 +1448,13 @@ export default function App() {
                     }}
                     className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-800 focus:outline-none focus:border-[#00364e]"
                   >
-                    <option value="kharkiv">Kharkiv Oblast (554)</option>
-                    <option value="kharkiv_city">Kharkiv City (328)</option>
-                    <option value="all">All Ukraine (2,392)</option>
+                    <option value="kharkiv">Kharkiv Oblast ({stats.kharkivTotal.toLocaleString()})</option>
+                    <option value="kharkiv_city">Kharkiv City ({cityTotal.toLocaleString()})</option>
+                    <option value="all">All Ukraine ({stats.nationalTotal.toLocaleString()})</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
+                  <label className="block text-[10.5px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
                     Incident Year
                   </label>
                   <select
@@ -1428,13 +1513,13 @@ export default function App() {
             {sidebarTab === 'districts' && (
               <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Kharkiv Urban Raions by Priority
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Districts by documented records
                   </span>
                   {selectedDistrict && (
                     <button
                       onClick={() => handleSelectDistrict(null)}
-                      className="flex items-center gap-1 text-[10px] font-bold text-[#16a34a] hover:underline"
+                      className="flex items-center gap-1 text-[11px] font-bold text-[#16a34a] hover:underline"
                     >
                       <RotateCcw className="w-2.5 h-2.5" />
                       <span>All Districts</span>
@@ -1442,12 +1527,17 @@ export default function App() {
                   )}
                 </div>
 
+                <p className="text-[11px] leading-snug text-slate-600 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-2">
+                  Counts show how much damage is <strong>documented</strong>, not how much exists.
+                  UNOSAT assessed only parts of the city, so districts without UNOSAT coverage will look lower.
+                </p>
+
                 <div className="space-y-2">
                   {districtsList.map((feat) => {
                     const d = feat.properties;
                     const isSelected = selectedDistrict?.id === d.id;
-                    const maxBurden = 527;
-                    const pct = Math.min(100, Math.max(5, Math.round((d.total_burden / maxBurden) * 100)));
+                    const lvl = docLevel(d.total_burden);
+                    const pct = Math.min(100, Math.max(5, Math.round((d.total_burden / maxDistrictTotal) * 100)));
 
                     return (
                       <button
@@ -1464,22 +1554,29 @@ export default function App() {
                             <div className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
                               <span
                                 className="w-2.5 h-2.5 rounded-full shrink-0"
-                                style={{ backgroundColor: d.fill_color }}
+                                style={{ backgroundColor: lvl.color }}
                               />
                               <span>{d.name_en}</span>
                             </div>
-                            <div className="text-[10px] text-slate-400 pl-4">{d.name_uk}</div>
+                            <div className="text-[11px] text-slate-400 pl-4">{d.name_uk}</div>
                           </div>
 
-                          <span
-                            className="text-[10px] font-bold px-2 py-0.5 rounded-full text-white"
-                            style={{ backgroundColor: d.fill_color }}
-                          >
-                            {d.priority_tier.replace(' Priority', '')}
-                          </span>
+                          <div className="flex flex-col items-end gap-0.5">
+                            <span
+                              className="text-[11px] font-bold px-2 py-0.5 rounded-full"
+                              style={{ backgroundColor: lvl.color, color: textColorOn(lvl.color) }}
+                            >
+                              {lvl.label}
+                            </span>
+                            <span
+                              className={`text-[10.5px] font-semibold ${d.unosat_count > 0 ? 'text-slate-500' : 'text-amber-700'}`}
+                            >
+                              {d.unosat_count > 0 ? 'UNOSAT: partial coverage' : 'No UNOSAT coverage'}
+                            </span>
+                          </div>
                         </div>
 
-                        <div className="grid grid-cols-3 gap-1.5 my-1.5 pl-4 text-[10px]">
+                        <div className="grid grid-cols-3 gap-1.5 my-1.5 pl-4 text-[11px]">
                           <div className="bg-slate-50 px-2 py-1 rounded border border-slate-100">
                             <span className="text-slate-400 block">Incidents</span>
                             <strong className="text-[#00364e] text-xs">{d.bellingcat_count}</strong>
@@ -1499,7 +1596,7 @@ export default function App() {
                         <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1">
                           <div
                             className="h-full rounded-full transition-all duration-300"
-                            style={{ width: `${pct}%`, backgroundColor: d.fill_color }}
+                            style={{ width: `${pct}%`, backgroundColor: lvl.color }}
                           />
                         </div>
                       </button>
@@ -1536,7 +1633,7 @@ export default function App() {
                 {/* Sector List */}
                 <div className="flex-1 overflow-y-auto p-3">
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                       Click Sector to Filter Map
                     </span>
                     {(selectedSector !== 'ALL' || selectedYear !== 'ALL' || searchQuery || selectedDistrict) && (
@@ -1547,7 +1644,7 @@ export default function App() {
                           setSearchQuery('');
                           handleSelectDistrict(null);
                         }}
-                        className="flex items-center gap-1 text-[10px] font-bold text-[#16a34a] hover:underline"
+                        className="flex items-center gap-1 text-[11px] font-bold text-[#16a34a] hover:underline"
                       >
                         <RotateCcw className="w-2.5 h-2.5" />
                         <span>Reset</span>
@@ -1574,12 +1671,12 @@ export default function App() {
                           <div className="flex items-center justify-between text-xs mb-1">
                             <span className="flex items-center gap-2 font-semibold text-slate-700 truncate">
                               <span
-                                className="w-2.5 h-2.5 rounded-full shrink-0 border border-white shadow-sm"
+                                className="w-2.5 h-2.5 rounded-full shrink-0 border border-slate-700/60"
                                 style={{ backgroundColor: cfg.color }}
                               />
                               <span className="truncate text-[11px]">{cfg.label}</span>
                             </span>
-                            <span className="text-[10px] font-bold text-slate-500 shrink-0 ml-2">
+                            <span className="text-[11px] font-bold text-slate-500 shrink-0 ml-2">
                               {count} ({pct}%)
                             </span>
                           </div>
@@ -1608,7 +1705,13 @@ export default function App() {
                     UNOSAT Comprehensive Damage Assessment
                   </div>
                   <p className="text-[11px] text-slate-600 leading-relaxed mb-2">
-                    520 structure locations in Northern Kharkiv & Saltivka inspected via Very High Resolution (VHR) satellite imagery (`CE20220223UKR`).
+                    {unosatTotal} structure locations in Northern Kharkiv & Saltivka inspected via Very High Resolution (VHR) satellite imagery (`CE20220223UKR`).
+                  </p>
+                  <p className="text-[11px] leading-snug text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mb-2">
+                    Imagery date: <strong>{fmtDate(unosatFeatures[0]?.properties?.assessment_date)}</strong>
+                    {ageInfo(unosatFeatures[0]?.properties?.assessment_date) &&
+                      ` (${ageInfo(unosatFeatures[0]?.properties?.assessment_date).text})`}
+                    . Repairs or new damage since then are not shown.
                   </p>
                   <button
                     onClick={() => handlePresetClick('saltivka')}
@@ -1620,16 +1723,16 @@ export default function App() {
                 </div>
 
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                     Filter by Structural Damage Grade
                   </span>
                   {selectedUnosatGrade !== 'ALL' && (
                     <button
                       onClick={() => setSelectedUnosatGrade('ALL')}
-                      className="flex items-center gap-1 text-[10px] font-bold text-rose-600 hover:underline"
+                      className="flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:underline"
                     >
                       <RotateCcw className="w-2.5 h-2.5" />
-                      <span>Show All 520</span>
+                      <span>Show All {unosatTotal}</span>
                     </button>
                   )}
                 </div>
@@ -1637,7 +1740,8 @@ export default function App() {
                 <div className="space-y-2">
                   {Object.entries(UNOSAT_GRADES).map(([grade, info]) => {
                     const isSelected = selectedUnosatGrade === grade;
-                    const pct = Math.round((info.count / 520) * 100);
+                    const count = unosatCounts[grade] || 0;
+                    const pct = unosatTotal ? Math.round((count / unosatTotal) * 100) : 0;
                     return (
                       <button
                         key={grade}
@@ -1657,10 +1761,10 @@ export default function App() {
                             <span>{info.label}</span>
                           </span>
                           <span className="text-xs font-black text-slate-800">
-                            {info.count} <span className="text-[10px] font-normal text-slate-500">({pct}%)</span>
+                            {count} <span className="text-[11px] font-normal text-slate-500">({pct}%)</span>
                           </span>
                         </div>
-                        <p className="text-[10px] text-slate-500 pl-5 mb-1.5">{info.desc}</p>
+                        <p className="text-[11px] text-slate-500 pl-5 mb-1.5">{info.desc}</p>
                         <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
                           <div
                             className="h-full rounded-full"
@@ -1706,7 +1810,7 @@ export default function App() {
                       : hoverInfo.title}
                   </span>
                 </div>
-                <div className="text-[10px] text-slate-300 truncate">{hoverInfo.subtitle}</div>
+                <div className="text-[11px] text-slate-300 truncate">{hoverInfo.subtitle}</div>
               </div>
             )}
 
@@ -1715,11 +1819,14 @@ export default function App() {
               <div className="absolute top-3 right-3 z-20 w-80 bg-white/95 backdrop-blur-md border border-slate-200 shadow-2xl rounded-2xl p-4">
                 <div className="flex items-start justify-between gap-2 mb-2">
                   <span
-                    className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold text-white shadow-sm"
-                    style={{ backgroundColor: selectedDistrict.fill_color }}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold text-white shadow-sm"
+                    style={{
+                      backgroundColor: docLevel(selectedDistrict.total_burden).color,
+                      color: textColorOn(docLevel(selectedDistrict.total_burden).color)
+                    }}
                   >
                     <ShieldAlert className="w-3 h-3" />
-                    <span>{selectedDistrict.priority_tier}</span>
+                    <span>{docLevel(selectedDistrict.total_burden).label} documented damage</span>
                   </span>
                   <button
                     onClick={() => handleSelectDistrict(null)}
@@ -1735,20 +1842,26 @@ export default function App() {
 
                 <div className="grid grid-cols-2 gap-2 mb-3">
                   <div className="bg-slate-50 p-2 rounded-xl border border-slate-100">
-                    <div className="text-[10px] font-bold uppercase text-slate-400">Civilian Incidents</div>
+                    <div className="text-[11px] font-bold uppercase text-slate-400">Civilian Incidents</div>
                     <div className="text-base font-black text-[#00364e]">{selectedDistrict.bellingcat_count}</div>
-                    <div className="text-[10px] text-slate-500">
+                    <div className="text-[11px] text-slate-500">
                       {selectedDistrict.residential_incidents} Housing • {selectedDistrict.social_incidents} Social
                     </div>
                   </div>
                   <div className="bg-rose-50/50 p-2 rounded-xl border border-rose-100">
-                    <div className="text-[10px] font-bold uppercase text-rose-700">UNOSAT Buildings</div>
+                    <div className="text-[11px] font-bold uppercase text-rose-700">UNOSAT Buildings</div>
                     <div className="text-base font-black text-rose-700">{selectedDistrict.unosat_count}</div>
-                    <div className="text-[10px] text-rose-600">
+                    <div className="text-[11px] text-rose-600">
                       {selectedDistrict.unosat_destroyed} Destroyed • {selectedDistrict.unosat_severe} Severe
                     </div>
                   </div>
                 </div>
+
+                <p className="text-[11px] text-slate-600 mb-2">
+                  {selectedDistrict.unosat_count > 0
+                    ? 'UNOSAT covers only part of this district (imagery from Apr 2022).'
+                    : 'No UNOSAT building assessment covers this district, so building damage is not documented here.'}
+                </p>
 
                 <div className="flex items-center justify-between text-[11px] text-slate-600 pt-2 border-t border-slate-100">
                   <span>
@@ -1770,18 +1883,21 @@ export default function App() {
                 <div className="flex items-start justify-between gap-2 mb-2">
                   {selectedEvent.dataset_source === 'unosat' ? (
                     <span
-                      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold text-white shadow-sm"
-                      style={{ backgroundColor: selectedEvent.damage_color || '#e11d48' }}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold text-white shadow-sm"
+                      style={{
+                        backgroundColor: selectedEvent.damage_color || UNOSAT_FALLBACK_COLOR,
+                        color: textColorOn(selectedEvent.damage_color || UNOSAT_FALLBACK_COLOR)
+                      }}
                     >
                       <Building2 className="w-3 h-3" />
                       <span>UNOSAT: {selectedEvent.damage_grade}</span>
                     </span>
                   ) : (
                     <span
-                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold text-white shadow-sm"
+                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold text-white shadow-sm"
                       style={{
-                        backgroundColor:
-                          SECTOR_CONFIG[selectedEvent.primary_sector]?.color || '#0284c7'
+                        backgroundColor: sectorCfg(selectedEvent.primary_sector).color,
+                        color: textColorOn(sectorCfg(selectedEvent.primary_sector).color)
                       }}
                     >
                       <span className="w-1.5 h-1.5 rounded-full bg-white" />
@@ -1802,11 +1918,33 @@ export default function App() {
                     : (selectedEvent.location || 'Kharkiv Region')}
                 </h3>
 
+                {(() => {
+                  const obsDate = selectedEvent.assessment_date || selectedEvent.date;
+                  const age = ageInfo(obsDate);
+                  return (
+                    <div
+                      className={`flex items-center justify-between gap-2 text-[11px] rounded-lg px-2.5 py-1.5 mb-2 border ${
+                        age?.stale
+                          ? 'bg-amber-50 border-amber-200 text-amber-900'
+                          : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                      }`}
+                    >
+                      <span>
+                        {selectedEvent.dataset_source === 'unosat' ? 'Imagery date' : 'Incident date'}:{' '}
+                        <strong>{fmtDate(obsDate)}</strong>
+                      </span>
+                      {age && <span className="font-bold whitespace-nowrap">{age.text}</span>}
+                    </div>
+                  );
+                })()}
+
                 <div className="flex items-center gap-2 text-xs text-slate-500 mb-2">
                   <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                  <span>{selectedEvent.assessment_date || selectedEvent.date}</span>
+                  <span>
+                    Source: {selectedEvent.dataset_source === 'unosat' ? 'UNITAR/UNOSAT' : 'Bellingcat civilian harm'}
+                  </span>
                   <span>•</span>
-                  <span className="font-mono text-[10px] text-slate-600">
+                  <span className="font-mono text-[11px] text-slate-600">
                     {selectedEvent.dataset_source === 'unosat'
                       ? `Confidence: ${selectedEvent.confidence}`
                       : `ID: ${selectedEvent.id}`}
@@ -1829,7 +1967,7 @@ export default function App() {
                   </button>
 
                   {selectedEvent.dataset_source === 'unosat' ? (
-                    <span className="text-[10px] font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
+                    <span className="text-[11px] font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
                       UNOSAT VHR
                     </span>
                   ) : (
@@ -1852,14 +1990,14 @@ export default function App() {
             {/* COMPACT LEGEND — Anchored BOTTOM-LEFT of map canvas */}
             <div className="absolute bottom-3 left-3 z-20">
               {legendOpen ? (
-                <div className="bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-xl rounded-2xl p-3 w-64">
+                <div className="bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-xl rounded-2xl p-3 w-80 max-h-[60vh] overflow-y-auto">
                   <div className="flex items-center justify-between pb-1.5 mb-2 border-b border-slate-100">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#00364e]">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#00364e]">
                       Map Symbol Guide
                     </span>
                     <button
                       onClick={() => setLegendOpen(false)}
-                      className="text-slate-400 hover:text-slate-700 text-[10px] font-semibold"
+                      className="text-slate-400 hover:text-slate-700 text-[11px] font-semibold"
                     >
                       Minimize
                     </button>
@@ -1868,26 +2006,67 @@ export default function App() {
                   <div className="space-y-1.5 text-[11px]">
                     <div className="flex items-center justify-between bg-slate-50 px-2 py-1 rounded-lg border border-slate-100">
                       <span className="flex items-center gap-2 font-semibold text-slate-800">
-                        <span className="w-3 h-3 rounded-full bg-rose-500 border-2 border-slate-950 shrink-0" />
-                        <span>UNOSAT Building (Black Ring)</span>
+                        <span className="w-3 h-3 rounded-full bg-slate-200 border-2 border-slate-950 shrink-0" />
+                        <span>UNOSAT Building (thick black ring)</span>
                       </span>
-                      <span className="text-[10px] font-bold text-rose-600">520</span>
+                      <span className="text-[11px] font-bold text-rose-600">{unosatTotal}</span>
                     </div>
 
                     <div className="flex items-center justify-between bg-slate-50 px-2 py-1 rounded-lg border border-slate-100">
                       <span className="flex items-center gap-2 font-semibold text-slate-800">
-                        <span className="w-3 h-3 rounded-full bg-[#0284c7] border-2 border-white shadow shrink-0" />
-                        <span>Civilian Incident (White Ring)</span>
+                        <span className="w-3 h-3 rounded-full bg-slate-200 border border-slate-700/70 shrink-0" />
+                        <span>Civilian Incident (thin outline)</span>
                       </span>
-                      <span className="text-[10px] font-bold text-[#00364e]">{stats.total}</span>
+                      <span className="text-[11px] font-bold text-[#00364e]">{stats.total}</span>
                     </div>
 
                     <div className="flex items-center justify-between bg-slate-50 px-2 py-1 rounded-lg border border-slate-100">
                       <span className="flex items-center gap-2 font-semibold text-slate-800">
-                        <span className="w-3 h-2 rounded-sm bg-emerald-500/30 border border-emerald-500 shrink-0" />
+                        <span className="w-3 h-2 rounded-sm shrink-0" style={{ backgroundColor: DOC_LEVELS[1].color }} />
                         <span>9 Urban Districts + Oblast</span>
                       </span>
-                      <span className="text-[10px] font-bold text-[#16a34a]">Click</span>
+                      <span className="text-[11px] font-bold text-[#16a34a]">Click</span>
+                    </div>
+                  </div>
+
+                  <div className="mt-2.5 pt-2 border-t border-slate-100 space-y-2 text-[11px] text-slate-700">
+                    <div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                        UNOSAT damage (Apr 2022)
+                      </div>
+                      <div className="flex flex-wrap gap-x-2.5 gap-y-1">
+                        {Object.values(UNOSAT_GRADES).map((g) => (
+                          <span key={g.label} className="flex items-center gap-1">
+                            <span className="w-2.5 h-2.5 rounded-full border border-slate-900 shrink-0" style={{ backgroundColor: g.color }} />
+                            {g.label}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                        Incident sectors
+                      </div>
+                      <div className="flex flex-wrap gap-x-2.5 gap-y-1">
+                        {Object.values(SECTOR_GROUPS).map((g) => (
+                          <span key={g.label} className="flex items-center gap-1">
+                            <span className="w-2.5 h-2.5 rounded-full border border-slate-700/60 shrink-0" style={{ backgroundColor: g.color }} />
+                            {g.label}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                        Districts: documented records
+                      </div>
+                      <div className="flex">
+                        {[...DOC_LEVELS].reverse().map((l) => (
+                          <span key={l.label} className="flex-1 text-center text-[11px] py-0.5" style={{ backgroundColor: l.color, color: textColorOn(l.color) }}>
+                            {l.label}
+                          </span>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1913,7 +2092,7 @@ export default function App() {
                   <span className="text-xs font-semibold text-slate-200">
                     Temporal Distribution (<strong className="text-[#4ade80]">{stats.total.toLocaleString()}</strong> incidents)
                   </span>
-                  <span className="hidden sm:inline-block text-[10px] font-bold text-slate-300 bg-white/10 px-2 py-0.5 rounded">
+                  <span className="hidden sm:inline-block text-[11px] font-bold text-slate-300 bg-white/10 px-2 py-0.5 rounded">
                     FEB 2022 – SEP 2025
                   </span>
                 </div>
@@ -1923,7 +2102,7 @@ export default function App() {
                     <button
                       key={yr}
                       onClick={() => setSelectedYear(yr)}
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all ${
+                      className={`px-2 py-0.5 rounded text-[11px] font-bold transition-all ${
                         selectedYear === yr
                           ? 'bg-[#16a34a] text-white'
                           : 'text-slate-300 hover:text-white hover:bg-white/10'
