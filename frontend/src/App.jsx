@@ -58,15 +58,18 @@ for (const cfg of Object.values(SECTOR_CONFIG)) cfg.color = SECTOR_GROUPS[cfg.gr
 const sectorCfg = (sec) => SECTOR_CONFIG[sec] || SECTOR_CONFIG['Unclassified Civilian'];
 
 /* District shading (design/demet): a single neutral blue scale for the number of
-   DOCUMENTED records. It is not a priority ranking: counts depend on where sources
-   collected data (e.g. UNOSAT only assessed parts of the city). */
+   DOCUMENTED civilian incidents. Only the incident dataset covers the whole city, so only
+   it is comparable between districts. UNOSAT buildings are NOT added in, because UNOSAT
+   assessed only part of the city and would inflate the districts it happened to cover.
+   It is not a priority ranking. */
 const DOC_LEVELS = [
-  { min: 120, label: 'Very high', color: '#08519c' },
-  { min: 55, label: 'High', color: '#3182bd' },
-  { min: 25, label: 'Moderate', color: '#6baed6' },
+  { min: 75, label: 'Very high', color: '#08519c' },
+  { min: 40, label: 'High', color: '#3182bd' },
+  { min: 20, label: 'Moderate', color: '#6baed6' },
   { min: 0, label: 'Low', color: '#bdd7e7' }
 ];
-const docLevel = (total) => DOC_LEVELS.find((l) => (total || 0) >= l.min);
+const DISTRICT_METRIC = 'bellingcat_count';
+const docLevel = (count) => DOC_LEVELS.find((l) => (count || 0) >= l.min);
 
 /* Data age (design/demet): every record shows how old its observation is. */
 const TODAY = new Date();
@@ -268,31 +271,21 @@ function createInitialStyle() {
     { id: 'layer-topo', type: 'raster', source: 'bm-topo', layout: { visibility: 'none' } },
 
     // 2. ADMINISTRATIVE BOUNDARIES (Ukraine National Border, Kharkiv Oblast, City Municipality, and 9 Urban Districts)
-    // 2.0 Ukraine Whole-Country National Boundary (Outline Only — No Fill)
-    {
-      id: 'country-outline-glow',
-      type: 'line',
-      source: 'main-boundaries',
-      filter: ['==', ['get', 'boundary_type'], 'country'],
-      paint: {
-        'line-color': '#001f2e',
-        'line-width': 5.5,
-        'line-opacity': 0.75
-      }
-    },
+    // design/demet: quiet dark-grey lines for a light basemap. Hierarchy is shown by line
+    // weight (country > oblast > city > district), not by colour, so colour stays free for data.
     {
       id: 'country-outline',
       type: 'line',
       source: 'main-boundaries',
       filter: ['==', ['get', 'boundary_type'], 'country'],
       paint: {
-        'line-color': '#38bdf8',
-        'line-width': 2.4,
-        'line-opacity': 0.95
+        'line-color': '#334155',
+        'line-width': 2.2,
+        'line-opacity': 0.85
       }
     },
 
-    // 2a. Kharkiv Oblast Subtle Fill & Outer Dashed Perimeter
+    // 2a. Kharkiv Oblast: very light neutral tint + dashed perimeter
     {
       id: 'oblast-fill',
       type: 'fill',
@@ -300,19 +293,8 @@ function createInitialStyle() {
       filter: ['==', ['get', 'boundary_type'], 'oblast'],
       maxzoom: 9.5,
       paint: {
-        'fill-color': '#22c55e',
-        'fill-opacity': 0.06
-      }
-    },
-    {
-      id: 'oblast-outline-glow',
-      type: 'line',
-      source: 'main-boundaries',
-      filter: ['==', ['get', 'boundary_type'], 'oblast'],
-      paint: {
-        'line-color': '#00364e',
-        'line-width': 5,
-        'line-opacity': 0.65
+        'fill-color': '#64748b',
+        'fill-opacity': 0.05
       }
     },
     {
@@ -321,10 +303,10 @@ function createInitialStyle() {
       source: 'main-boundaries',
       filter: ['==', ['get', 'boundary_type'], 'oblast'],
       paint: {
-        'line-color': '#22c55e',
-        'line-width': 2.5,
-        'line-dasharray': [3, 2],
-        'line-opacity': 0.95
+        'line-color': '#475569',
+        'line-width': 1.6,
+        'line-dasharray': [4, 2],
+        'line-opacity': 0.85
       }
     },
 
@@ -337,7 +319,7 @@ function createInitialStyle() {
         // Neutral blue scale for documented records (see DOC_LEVELS), not a traffic-light priority
         'fill-color': [
           'step',
-          ['get', 'total_burden'],
+          ['get', DISTRICT_METRIC],
           DOC_LEVELS[3].color,
           DOC_LEVELS[2].min, DOC_LEVELS[2].color,
           DOC_LEVELS[1].min, DOC_LEVELS[1].color,
@@ -346,26 +328,27 @@ function createInitialStyle() {
         'fill-opacity': [
           'case',
           ['boolean', ['feature-state', 'hover'], false],
-          0.34,
+          0.42,
           ['boolean', ['feature-state', 'selected'], false],
-          0.38,
-          0.16
+          0.5,
+          0.3
         ]
       }
     },
     {
+      // thin white halo under the district line keeps it readable on top of the blue fill
       id: 'districts-outline-casing',
       type: 'line',
       source: 'urban-districts',
       paint: {
-        'line-color': '#001f2e',
+        'line-color': '#ffffff',
         'line-width': [
           'case',
           ['boolean', ['feature-state', 'selected'], false],
           5,
-          3
+          2.5
         ],
-        'line-opacity': 0.8
+        'line-opacity': 0.7
       }
     },
     {
@@ -376,18 +359,18 @@ function createInitialStyle() {
         'line-color': [
           'case',
           ['boolean', ['feature-state', 'selected'], false],
-          '#4ade80',
+          '#0f172a',
           ['boolean', ['feature-state', 'hover'], false],
-          '#38bdf8',
-          '#e2e8f0'
+          '#1e293b',
+          '#64748b'
         ],
         'line-width': [
           'case',
           ['boolean', ['feature-state', 'selected'], false],
           3,
           ['boolean', ['feature-state', 'hover'], false],
-          2.5,
-          1.4
+          2,
+          1
         ],
         'line-opacity': 0.95
       }
@@ -400,8 +383,8 @@ function createInitialStyle() {
       source: 'main-boundaries',
       filter: ['==', ['get', 'boundary_type'], 'city'],
       paint: {
-        'line-color': '#22c55e',
-        'line-width': 2.5,
+        'line-color': '#1e293b',
+        'line-width': 2,
         'line-opacity': 0.9
       }
     },
@@ -418,16 +401,18 @@ function createInitialStyle() {
       paint: {
         'heatmap-weight': 1,
         'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 4, 0.35, 8, 0.7, 11, 1.25, 14, 2.0],
+        // design/demet: one-hue purple ramp (light = few, dark = many). No rainbow, and no
+        // red, which is reserved for UNOSAT damage severity.
         'heatmap-color': [
           'interpolate',
           ['linear'],
           ['heatmap-density'],
-          0, 'rgba(0, 54, 78, 0)',
-          0.18, 'rgba(2, 132, 199, 0.48)',
-          0.42, 'rgba(22, 163, 74, 0.75)',
-          0.68, 'rgba(234, 179, 8, 0.9)',
-          0.88, 'rgba(239, 68, 68, 0.96)',
-          1, 'rgba(254, 240, 138, 1)'
+          0, 'rgba(242, 240, 247, 0)',
+          0.15, 'rgba(218, 218, 235, 0.55)',
+          0.35, 'rgba(188, 189, 220, 0.75)',
+          0.55, 'rgba(158, 154, 200, 0.85)',
+          0.75, 'rgba(117, 107, 177, 0.92)',
+          1, 'rgba(84, 39, 143, 0.97)'
         ],
         'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 4, 8, 7, 13, 10, 19, 14, 28],
         'heatmap-opacity': 0.88
@@ -466,7 +451,7 @@ function createInitialStyle() {
         'circle-color': '#00364e',
         'circle-opacity': 0.9,
         'circle-stroke-width': 2,
-        'circle-stroke-color': '#22c55e',
+        'circle-stroke-color': '#ffffff',
         'circle-stroke-opacity': 0.95,
         'circle-radius': [
           'interpolate',
@@ -641,6 +626,24 @@ export default function App() {
       });
   }, []);
 
+  // design/demet: date range and years come from the data, not typed in by hand
+  const dataRange = useMemo(() => {
+    let first = null;
+    let last = null;
+    for (const f of allFeatures) {
+      const d = f.properties?.date;
+      if (!d || d.length < 10) continue;
+      if (!first || d < first) first = d;
+      if (!last || d > last) last = d;
+    }
+    if (!first) return null;
+    const years = [];
+    for (let y = Number(first.slice(0, 4)); y <= Number(last.slice(0, 4)); y++) years.push(String(y));
+    const monthLabel = (d) =>
+      new Date(d).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }).toUpperCase();
+    return { first, last, years, label: `${monthLabel(first)} – ${monthLabel(last)}` };
+  }, [allFeatures]);
+
   // Filtered Bellingcat GeoJSON & Analytics (Strictly Clipped to Polygon Boundaries)
   const { filteredGeoJSON, stats } = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -669,13 +672,23 @@ export default function App() {
         if (!inOblast) continue;
       }
 
-      if (selectedSector !== 'ALL' && !(p.sectors || '').includes(selectedSector)) continue;
-      if (selectedYear !== 'ALL' && !(p.date || '').startsWith(selectedYear)) continue;
+      // design/demet: filter on the MAIN sector, the same field that colours the dot and
+      // that the sector list counts, so list number = dots on map = dot colour.
+      if (selectedSector !== 'ALL' && (p.primary_sector || 'Unclassified Civilian') !== selectedSector) continue;
 
       if (q) {
         const hay = `${p.location || ''} ${p.description || ''} ${p.sectors || ''} ${p.district_name || ''} ${p.id || ''}`.toLowerCase();
         if (!hay.includes(q)) continue;
       }
+
+      // Timeline counts are taken BEFORE the year filter, so choosing a year highlights it
+      // without wiping out the bars of the other years.
+      if (p.date && p.date.length >= 7) {
+        const ym = p.date.substring(0, 7);
+        monthCounts[ym] = (monthCounts[ym] || 0) + 1;
+      }
+
+      if (selectedYear !== 'ALL' && !(p.date || '').startsWith(selectedYear)) continue;
 
       matched.push(f);
 
@@ -686,22 +699,21 @@ export default function App() {
       if ((p.sectors || '').includes('School or childcare') || (p.sectors || '').includes('Healthcare')) {
         socialInfraCount++;
       }
-
-      if (p.date && p.date.length >= 7) {
-        const ym = p.date.substring(0, 7);
-        monthCounts[ym] = (monthCounts[ym] || 0) + 1;
-      }
     }
 
     const sortedSectors = Object.entries(sectorCounts).sort((a, b) => b[1] - a[1]);
 
+    // Month axis runs exactly from the first to the last month in the data (no empty
+    // trailing months that would look like "zero incidents").
     const monthsList = [];
-    for (let y = 2022; y <= 2025; y++) {
-      for (let m = 1; m <= 12; m++) {
-        if (y === 2022 && m < 2) continue;
-        if (y === 2025 && m > 9) continue;
+    if (dataRange) {
+      let [y, m] = dataRange.first.split('-').map(Number);
+      const [ly, lm] = dataRange.last.split('-').map(Number);
+      while (y < ly || (y === ly && m <= lm)) {
         const ym = `${y}-${String(m).padStart(2, '0')}`;
         monthsList.push({ ym, year: String(y), count: monthCounts[ym] || 0 });
+        m += 1;
+        if (m > 12) { m = 1; y += 1; }
       }
     }
 
@@ -721,7 +733,7 @@ export default function App() {
         monthsList
       }
     };
-  }, [allFeatures, scope, selectedSector, selectedYear, searchQuery, selectedDistrict]);
+  }, [allFeatures, dataRange, scope, selectedSector, selectedYear, searchQuery, selectedDistrict]);
 
   // Filtered UNOSAT Building Damage GeoJSON (Strictly Clipped to District Polygon when Selected)
   const filteredUnosatGeoJSON = useMemo(() => {
@@ -755,7 +767,14 @@ export default function App() {
     return counts;
   }, [unosatFeatures]);
   const unosatTotal = unosatFeatures.length;
-  const maxDistrictTotal = Math.max(1, ...districtsList.map((f) => f.properties?.total_burden || 0));
+  const maxDistrictTotal = Math.max(1, ...districtsList.map((f) => f.properties?.[DISTRICT_METRIC] || 0));
+  const sortedDistricts = useMemo(
+    () =>
+      [...districtsList].sort(
+        (a, b) => (b.properties?.[DISTRICT_METRIC] || 0) - (a.properties?.[DISTRICT_METRIC] || 0)
+      ),
+    [districtsList]
+  );
   const cityTotal = useMemo(
     () => allFeatures.filter((f) => Boolean(f.properties?.in_kharkiv_city || f.properties?.district_id)).length,
     [allFeatures]
@@ -864,7 +883,7 @@ export default function App() {
         isDistrict: true,
         title: `${p.name_en} (${p.name_uk})`,
         subtitle: `${p.bellingcat_count} Civilian Incidents • ${p.unosat_count} UNOSAT Damaged Buildings`,
-        color: docLevel(p.total_burden).color
+        color: docLevel(p[DISTRICT_METRIC]).color
       });
     });
 
@@ -1055,10 +1074,8 @@ export default function App() {
       const showOutlines = boundaryMode === 'choropleth' || boundaryMode === 'outlines';
       const showFill = boundaryMode === 'choropleth';
 
-      setVis('country-outline-glow', showOutlines);
       setVis('country-outline', showOutlines);
       setVis('oblast-fill', showFill);
-      setVis('oblast-outline-glow', showOutlines);
       setVis('oblast-outline', showOutlines);
       setVis('city-outline', showOutlines);
       setVis('districts-fill', showFill);
@@ -1462,11 +1479,10 @@ export default function App() {
                     onChange={(e) => setSelectedYear(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-800 focus:outline-none focus:border-[#00364e]"
                   >
-                    <option value="ALL">All Years (2022–25)</option>
-                    <option value="2022">2022</option>
-                    <option value="2023">2023</option>
-                    <option value="2024">2024</option>
-                    <option value="2025">2025</option>
+                    <option value="ALL">All years</option>
+                    {(dataRange?.years || []).map((yr) => (
+                      <option key={yr} value={yr}>{yr}</option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -1514,7 +1530,7 @@ export default function App() {
               <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Districts by documented records
+                    Districts by documented incidents
                   </span>
                   {selectedDistrict && (
                     <button
@@ -1528,16 +1544,16 @@ export default function App() {
                 </div>
 
                 <p className="text-[11px] leading-snug text-slate-600 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-2">
-                  Counts show how much damage is <strong>documented</strong>, not how much exists.
-                  UNOSAT assessed only parts of the city, so districts without UNOSAT coverage will look lower.
+                  Colour shows how many civilian incidents are <strong>documented</strong>, not how much damage exists.
+                  UNOSAT building counts are listed separately and not added in, because UNOSAT assessed only part of the city.
                 </p>
 
                 <div className="space-y-2">
-                  {districtsList.map((feat) => {
+                  {sortedDistricts.map((feat) => {
                     const d = feat.properties;
                     const isSelected = selectedDistrict?.id === d.id;
-                    const lvl = docLevel(d.total_burden);
-                    const pct = Math.min(100, Math.max(5, Math.round((d.total_burden / maxDistrictTotal) * 100)));
+                    const lvl = docLevel(d[DISTRICT_METRIC]);
+                    const pct = Math.min(100, Math.max(5, Math.round((d[DISTRICT_METRIC] / maxDistrictTotal) * 100)));
 
                     return (
                       <button
@@ -1821,12 +1837,12 @@ export default function App() {
                   <span
                     className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold text-white shadow-sm"
                     style={{
-                      backgroundColor: docLevel(selectedDistrict.total_burden).color,
-                      color: textColorOn(docLevel(selectedDistrict.total_burden).color)
+                      backgroundColor: docLevel(selectedDistrict[DISTRICT_METRIC]).color,
+                      color: textColorOn(docLevel(selectedDistrict[DISTRICT_METRIC]).color)
                     }}
                   >
                     <ShieldAlert className="w-3 h-3" />
-                    <span>{docLevel(selectedDistrict.total_burden).label} documented damage</span>
+                    <span>{docLevel(selectedDistrict[DISTRICT_METRIC]).label} number of documented incidents</span>
                   </span>
                   <button
                     onClick={() => handleSelectDistrict(null)}
@@ -2058,7 +2074,7 @@ export default function App() {
                     </div>
                     <div>
                       <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                        Districts: documented records
+                        Districts: documented incidents
                       </div>
                       <div className="flex">
                         {[...DOC_LEVELS].reverse().map((l) => (
@@ -2093,12 +2109,12 @@ export default function App() {
                     Temporal Distribution (<strong className="text-[#4ade80]">{stats.total.toLocaleString()}</strong> incidents)
                   </span>
                   <span className="hidden sm:inline-block text-[11px] font-bold text-slate-300 bg-white/10 px-2 py-0.5 rounded">
-                    FEB 2022 – SEP 2025
+                    {dataRange?.label || ''}
                   </span>
                 </div>
 
                 <div className="flex items-center gap-1.5">
-                  {['ALL', '2022', '2023', '2024', '2025'].map((yr) => (
+                  {['ALL', ...(dataRange?.years || [])].map((yr) => (
                     <button
                       key={yr}
                       onClick={() => setSelectedYear(yr)}
@@ -2137,8 +2153,8 @@ export default function App() {
                       <div
                         className={`w-full rounded-t-sm transition-all ${
                           isYearActive
-                            ? 'bg-[#22c55e] group-hover:bg-[#4ade80]'
-                            : 'bg-slate-600 opacity-35 group-hover:opacity-75'
+                            ? 'bg-slate-200 group-hover:bg-white'
+                            : 'bg-slate-500 opacity-40 group-hover:opacity-75'
                         }`}
                         style={{ height: `${heightPct}%` }}
                       />
