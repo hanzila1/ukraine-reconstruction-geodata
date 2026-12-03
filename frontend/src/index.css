@@ -2,11 +2,18 @@
 @tailwind components;
 @tailwind utilities;
 
+/* accent colour (see DESIGN.md): change it here, the whole page follows */
+:root {
+  --accent: #3b3f9e; /* Indigo, chosen 26 Nov 2026 */
+  --accent-hover: #2e317c;
+}
+
 body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   margin: 0;
   padding: 0;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto; /* report layout: the page scrolls */
 }
 
 /* Custom MapLibre Popup Styling */
@@ -24,3 +31,7 @@ body {
   border: 1px solid #e2e8f0 !important;
 }
 
+
+/* smooth jump to the map from the top bar and "Explore the map" */
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
