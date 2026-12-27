@@ -26,7 +26,9 @@ Based on Hanzila's v3. Approved by Hanzila, sent to Prof. Blaschke.
 - geoInnovation:lab+ is only a text box (no official logo file yet).
 - Font is Open Sans, a placeholder for the corporate font.
 
-**Files:** `REMAP-UA_Rollup_v4_editable_85x200cm.pdf`, `REMAP-UA_Rollup_v4_preview.png`, `maps/` (mapA, mapB, mapC, QR code)
+**Files:** `REMAP-UA_Rollup_v4_editable_85x200cm.pdf`, `REMAP-UA_Rollup_v4_preview.png`, `Rollup_Ukraine_Revised_Content_v4.docx` (text updated to match v4, added 28 Dec), `maps/` (mapA, mapB, mapC, QR code)
+
+Earlier versions (v0 to v3) are kept in the project's Teams folder under `previous_versions/`.
 
 ---
 
